@@ -188,6 +188,17 @@
       "#espejo .esp-meses{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;}" +
       "#espejo .esp-mes{border:2px solid var(--border);border-radius:8px;padding:6px 10px;}" +
       "#espejo .esp-mes b{display:block;} #espejo .esp-mes small{color:var(--text-dim);}" +
+      "#espejo .esp-tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px;}" +
+      "#espejo .esp-tarjetas .esp-card{margin-bottom:0;}" +
+      "#espejo .esp-tj-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;}" +
+      "#espejo .esp-tj-cab h2{margin:0;} #espejo .esp-tj-cab span{font-weight:700;}" +
+      "#espejo .esp-barra{display:grid;grid-template-columns:minmax(90px,34%) 1fr auto;gap:8px;align-items:center;margin:4px 0;font-size:.85rem;}" +
+      "#espejo .esp-barra .et{color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}" +
+      "#espejo .esp-barra .pista{position:relative;height:16px;}" +
+      "#espejo .esp-barra .rell{position:absolute;left:0;top:0;bottom:0;background:#3987e5;border-radius:0 4px 4px 0;min-width:2px;}" +
+      "#espejo .esp-barra .val{white-space:nowrap;font-variant-numeric:tabular-nums;}" +
+      "#espejo .esp-barra .marca{font-weight:700;margin-left:6px;}" +
+      "#espejo .esp-tj-sub{font-size:.8rem;color:var(--text-dim);margin:10px 0 2px;}" +
       "#espejo .ok{color:var(--ok);} #espejo .bad{color:var(--bad);} #espejo .warn{color:var(--warn);} #espejo .dim{color:var(--text-dim);}" +
       "#espejo .esp-filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;}" +
       "#espejo select{padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);max-width:100%;}" +
@@ -325,6 +336,7 @@
       });
       h += "</tbody></table><p>Por cobrar: <b>" + pesos(pend) + "</b> · ya pagado: " + pesos(pag) +
            " <span class=\"dim\">(toca una persona para ver su estado de cuenta)</span></p></div>";
+      h += tarjetasHtml(u);
     }
     el("espCuerpo").innerHTML = h;
     Array.prototype.forEach.call(el("espCuerpo").querySelectorAll("tr[data-p]"), function(tr){
@@ -335,6 +347,38 @@
         dibujar();
       });
     });
+  }
+
+  // ------------------------------------------------------------ cuadro de tarjetas (27-11-2026)
+  // Mismo cuadro que Resumen Mensual en el escritorio: tres barras que deben medir lo mismo (banco, cargado del PDF,
+  // repartido) y cuanto le toca a cada uno. Pocas palabras: el porque de cada marca va en el globo (title).
+  function barrasHtml(filas){
+    var tope = Math.max.apply(null, filas.map(function(f){ return Math.abs(f.monto); }).concat([1]));
+    return filas.map(function(f){
+      var ancho = Math.max(0, f.monto) / tope * 100;
+      return "<div class=\"esp-barra\" title=\"" + esc(f.globo || "") + "\"><span class=\"et\">" + esc(f.etiqueta) +
+        "</span><span class=\"pista\"><span class=\"rell\" style=\"width:" + ancho.toFixed(1) + "%\"></span></span>" +
+        "<span class=\"val\">" + pesos(f.monto) + (f.marca ? "<span class=\"marca " + (f.ok ? "ok" : "bad") + "\">" +
+        esc(f.marca) + "</span>" : "") + "</span></div>";
+    }).join("");
+  }
+  function tarjetasHtml(u){
+    var lista = ((datos.tarjetas || {})[u[0] + "|" + u[1]]) || [];
+    if(!lista.length) return "";
+    return "<div class=\"esp-tarjetas\">" + lista.map(function(t){
+      var cls = t.nivel === "ok" ? "ok" : t.nivel === "bad" ? "bad" : "dim";
+      var h = "<div class=\"esp-card\"><div class=\"esp-tj-cab\"><h2>" + esc(t.nombre) + " · " + MESES[u[1]] +
+              "</h2><span class=\"" + cls + "\">" + esc(t.sello) + "</span></div>";
+      if(t.barras.length){
+        h += barrasHtml(t.barras);
+        var total = t.personas.reduce(function(a, p){ return a + p[1]; }, 0) || 1;
+        h += "<div class=\"esp-tj-sub\">Cuánto le toca a cada uno</div>" + barrasHtml(t.personas.map(function(p){
+          return {etiqueta: p[0], monto: p[1], globo: p[0] + ": " + pesos(p[1]) + " (" + (p[1] / total * 100).toFixed(1) +
+                  "%) · " + p[2] + " cargo(s)"};
+        }));
+      }
+      return h + "</div>";
+    }).join("") + "</div>";
   }
 
   // ------------------------------------------------------------ Estado de Cuenta
