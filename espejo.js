@@ -358,7 +358,7 @@
       var ancho = Math.max(0, f.monto) / tope * 100;
       return "<div class=\"esp-barra\" title=\"" + esc(f.globo || "") + "\"><span class=\"et\">" + esc(f.etiqueta) +
         "</span><span class=\"pista\"><span class=\"rell\" style=\"width:" + ancho.toFixed(1) + "%\"></span></span>" +
-        "<span class=\"val\">" + pesos(f.monto) + (f.marca ? "<span class=\"marca " + (f.ok ? "ok" : "bad") + "\">" +
+        "<span class=\"val\">" + pesos(f.monto) + (f.marca ? "<span class=\"marca " + (f.marca === "⏳" ? "warn" : f.ok ? "ok" : "bad") + "\">" +
         esc(f.marca) + "</span>" : "") + "</span></div>";
     }).join("");
   }
@@ -366,7 +366,7 @@
     var lista = ((datos.tarjetas || {})[u[0] + "|" + u[1]]) || [];
     if(!lista.length) return "";
     return "<div class=\"esp-tarjetas\">" + lista.map(function(t){
-      var cls = t.nivel === "ok" ? "ok" : t.nivel === "bad" ? "bad" : "dim";
+      var cls = t.nivel === "ok" ? "ok" : t.nivel === "bad" ? "bad" : t.nivel === "warn" ? "warn" : "dim";
       var h = "<div class=\"esp-card\"><div class=\"esp-tj-cab\"><h2>" + esc(t.nombre) + " · " + MESES[u[1]] +
               "</h2><span class=\"" + cls + "\">" + esc(t.sello) + "</span></div>";
       if(t.barras.length){
