@@ -17,6 +17,8 @@
   var CLAVE_MODO_COMPLETO = "gf_modo_completo";      // "1" = la version completa de antes (emergencias)
   var IDB_NAME = "family_expenses_store", IDB_STORE = "kv";
   var CLAVE_CACHE = "espejo_cache", CLAVE_HANDLE = "sync_dir_handle";
+  // el formato que arma el escritorio (app/sync/espejo.py FORMATO): si no coincide, se avisa (01-12-2026)
+  var FORMATO_ESPERADO = "2026-12-01-cobros";
   var MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre",
                "Noviembre", "Diciembre"];
 
@@ -37,7 +39,7 @@
   function fechaCorta(iso){
     if(!iso) return "";
     var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
-    if(!m) return String(iso);
+    if(!m) return esc(String(iso));
     return m[3] + "-" + m[2] + (m[4] ? " " + m[4] + ":" + m[5] : "-" + m[1]);
   }
   function el(id){ return document.getElementById(id); }
@@ -159,9 +161,14 @@
     if(!sel.personaCk || personas.indexOf(sel.personaCk) < 0) sel.personaCk = personas.indexOf("Alejandro") >= 0 ? "Alejandro" : sel.persona;
     if(ultimo && !sel.clave) sel.clave = ultimo[0] + "|" + ultimo[1];
     if(ultimo && !sel.claveCk) sel.claveCk = ultimo[0] + "|" + ultimo[1];
-    estado("Datos del escritorio «" + (d.equipo || "?") + "», guardados el " + fechaCorta(d.generado_en) +
-           " · leídos desde " + fuente + "." +
-           (fuente.indexOf("última copia") >= 0 ? " Para ver lo más nuevo toca «📂 Abrir mis datos»." : ""), "ok");
+    var dias = d.generado_en ? Math.floor((Date.now() - new Date(d.generado_en).getTime()) / 86400000) : null;
+    var aviso = "";
+    if(d.formato !== FORMATO_ESPERADO) aviso = "⚠ Este archivo es de OTRA versión del programa: puede que falten datos. " +
+      "Abre el programa del computador y ciérralo para que lo rehaga. ";
+    else if(dias !== null && dias >= 3) aviso = "⚠ Estos datos tienen " + dias + " días: puede que haya cambios más nuevos. ";
+    estado(aviso + "Datos del escritorio «" + esc(d.equipo || "?") + "», guardados el " + fechaCorta(d.generado_en) +
+           " · leídos desde " + esc(fuente) + "." +
+           (fuente.indexOf("última copia") >= 0 ? " Para ver lo más nuevo toca «📂 Abrir mis datos»." : ""), aviso ? "warn" : "ok");
     dibujar();
   }
 
@@ -240,7 +247,9 @@
       "<div class=\"esp-msg\" id=\"espMsgComp\"></div></div>" +
       "<div id=\"espCuerpo\"></div>" +
       "<div class=\"esp-pie\">¿Emergencia sin computador? <a href=\"#\" id=\"espCompleta\">Abrir la versión completa</a> " +
-      "(la de antes, que sí permite cambiar datos).</div>";
+      "(la de antes, que sí permite cambiar datos).<br><button type=\"button\" class=\"esp-btn\" id=\"espOlvidar\" " +
+      "style=\"margin-top:8px\">🧹 Olvidar mis datos en este equipo</button> <span class=\"dim\">(úsalo en un teléfono o " +
+      "computador prestado: borra la copia que quedó guardada aquí)</span></div>";
     document.body.appendChild(raiz);
     document.body.classList.add("modo-espejo");
     el("espActualizar").addEventListener("click", function(){ if(soloArchivo()) abrirArchivo(); else cargar(true); });
@@ -248,6 +257,7 @@
     el("espFoto").addEventListener("click", compartirFoto);
     el("espFotoLista").addEventListener("click", function(){ if(fotoLista) enviarArchivo(fotoLista.archivo, fotoLista.texto); });
     el("espWhatsapp").addEventListener("click", compartirWhatsapp);
+    el("espOlvidar").addEventListener("click", olvidarDatos);
     el("espArchivo").addEventListener("change", function(){ leerArchivo(this.files && this.files[0]); });
     el("espAyudaIos").hidden = !esIos();
     el("espConectar").addEventListener("click", function(){ cargar(true); });
@@ -263,6 +273,23 @@
       if(!b) return;
       vista = b.dataset.v;
       dibujar();
+    });
+  }
+
+  // 01-12-2026 (revision ECC): la copia queda guardada en el navegador; en un equipo prestado se puede borrar
+  function olvidarDatos(){
+    if(!window.confirm("¿Borrar de este equipo la copia de tus datos? (En tu OneDrive y en el computador no se borra nada.)")) return;
+    try{ localStorage.removeItem("gf_nubeClave"); localStorage.removeItem("gf_clavePdfLider"); }catch(e){}
+    idb().then(function(db){
+      return new Promise(function(ok){
+        var tx = db.transaction(db.objectStoreNames[0], "readwrite");
+        tx.objectStore(db.objectStoreNames[0]).clear();
+        tx.oncomplete = ok; tx.onerror = ok;
+      });
+    }).catch(function(){}).then(function(){
+      datos = null;
+      estado("Listo: se borró la copia de tus datos de este equipo.", "ok");
+      dibujarSinDatos();
     });
   }
 
@@ -312,7 +339,7 @@
     }).join("") : "<div class=\"ok\">✔ Nada pendiente.</div>") + "</div>";
     var meses = ini.meses || [];
     if(meses.length){
-      h += "<div class=\"esp-card\"><h2>Meses de " + meses[0].anio + "</h2><div class=\"esp-meses\">" + meses.map(function(m){
+      h += "<div class=\"esp-card\"><h2>Meses de " + Number(meses[0].anio) + "</h2><div class=\"esp-meses\">" + meses.map(function(m){
         return "<div class=\"esp-mes\" style=\"border-color:" + (COLOR_MES[m.estado] || "var(--border)") + "\"><b>" +
           MESES[m.mes] + "</b>" + esc(m.icono + " " + m.texto) + (m.estado !== "LISTO" && m.detalle ? "<br><small>" +
           esc(m.detalle) + "</small>" : "") + "</div>";
@@ -321,11 +348,14 @@
     var u = ini.ultimo;
     if(u){
       var cobros = ini.cobros || [], pend = 0, pag = 0;
-      h += "<div class=\"esp-card\"><h2>Cobro de " + MESES[u[1]] + " " + u[0] + "</h2><table><thead><tr><th>Persona</th>" +
+      h += "<div class=\"esp-card\"><h2>Cobro de " + MESES[u[1]] + " " + Number(u[0]) + "</h2><table><thead><tr><th>Persona</th>" +
            "<th class=\"n\">Le toca</th><th class=\"n opc\">Abonó</th><th>Estado</th></tr></thead><tbody>";
       cobros.forEach(function(c){
         var est, cls;
-        if(c.titular){ est = "Titular: paga él"; cls = "dim"; }
+        if(c.estado){                       // ya calculado por el escritorio (01-12-2026)
+          est = c.estado; cls = c.nivel === "accent" ? "" : c.nivel;
+        }
+        else if(c.titular){ est = "Titular: paga él"; cls = "dim"; }
         else if(c.pagado){ est = "✔ Pagado"; cls = "ok"; pag += Math.max(c.total, 0); }
         else if(c.total < -1){ est = "A favor " + pesos(-c.total); cls = ""; }
         else if(c.total <= 1){ est = "✔ Nada pendiente"; cls = "ok"; }
@@ -334,6 +364,7 @@
              pesos(c.total) + "</td><td class=\"n opc dim\">" + (c.abonado ? pesos(c.abonado) : "—") + "</td><td class=\"" +
              cls + "\">" + est + "</td></tr>";
       });
+      if(typeof ini.por_cobrar === "number"){ pend = ini.por_cobrar; pag = ini.ya_pagado; }
       h += "</tbody></table><p>Por cobrar: <b>" + pesos(pend) + "</b> · ya pagado: " + pesos(pag) +
            " <span class=\"dim\">(toca una persona para ver su estado de cuenta)</span></p></div>";
       h += tarjetasHtml(u);
@@ -415,7 +446,7 @@
       h += "<div class=\"esp-card dim\">" + esc(sel.persona) + " no tiene nada en ese mes.</div>";
     }else{
       var clsV = e.nivel === "alert" ? "bad" : e.nivel === "ok" ? "ok" : "dim";
-      h += "<div class=\"esp-card\"><h2>" + esc(e.persona) + " — " + MESES[e.mes] + " " + e.anio + "</h2>" +
+      h += "<div class=\"esp-card\"><h2>" + esc(e.persona) + " — " + MESES[e.mes] + " " + Number(e.anio) + "</h2>" +
            "<div class=\"esp-veredicto " + clsV + "\">" + esc(e.veredicto) + "</div>" +
            (e.pagado ? "<div class=\"ok\">✔ Marcado como PAGADO</div>" : "<div class=\"dim\">Todavía no está marcado como pagado.</div>");
       if(e.pasos && e.pasos.length > 1){
@@ -541,8 +572,11 @@
       return;
     }
     if(grupos.length > 1){
-      h += "<div class=\"esp-card\"><b>" + cuantas + " notas · total " + pesos(grupos.reduce(function(s, g){ return s + suma(g[1]); }, 0)) +
-           "</b>" + (sel.personaGd ? " <span class=\"dim\">(la parte de " + esc(sel.personaGd) + ")</span>" : "") + "</div>";
+      var hastaHoy = grupos.filter(function(g){ return !g[2]; }), vienen = grupos.filter(function(g){ return g[2]; });
+      var sumar = function(gs){ return gs.reduce(function(s, g){ return s + suma(g[1]); }, 0); };
+      h += "<div class=\"esp-card\"><b>" + cuantas + " notas · hasta hoy " + pesos(sumar(hastaHoy)) + "</b>" +
+           (vienen.length ? " · <span class=\"dim\">cuotas que vienen " + pesos(sumar(vienen)) + "</span>" : "") +
+           (sel.personaGd ? " <span class=\"dim\">(la parte de " + esc(sel.personaGd) + ")</span>" : "") + "</div>";
     }
     var futuros = false;
     grupos.forEach(function(g){
@@ -591,12 +625,15 @@
         lineas.push((x.pagado ? "✓ " : "⏳ ") + x.detalle + ": " + pesos(x.monto));
       });
     }else if(vista === "diarios"){
-      var tot = 0;
+      var tot = 0, futuro = 0;
       notasGd().forEach(function(g){
         if(sel.claveGd === "todos") lineas.push("— " + etiquetaClave(g[0]));
-        g[1].forEach(function(n){ tot += n.monto; lineas.push(fechaCorta(n.fecha).slice(0, 5) + " " + n.detalle + ": " + pesos(n.monto)); });
+        g[1].forEach(function(n){
+          if(g[2]) futuro += n.monto; else tot += n.monto;
+          lineas.push(fechaCorta(n.fecha).slice(0, 5) + " " + n.detalle + ": " + pesos(n.monto));
+        });
       });
-      lineas.push("Total: " + pesos(tot));
+      lineas.push("Total hasta hoy: " + pesos(tot) + (futuro ? " · cuotas que vienen: " + pesos(futuro) : ""));
     }else{
       var u = (datos.inicio || {}).ultimo;
       if(u) t = "Cobro de " + MESES[u[1]] + " " + u[0];

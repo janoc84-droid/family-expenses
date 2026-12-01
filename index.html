@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Gastos Familiares</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%233fa9f5'/%3E%3Ctext x='50' y='68' font-size='60' text-anchor='middle' fill='%231e1e1e' font-family='Segoe UI, sans-serif'%3E$%3C/text%3E%3C/svg%3E">
@@ -8195,23 +8196,28 @@
   }
 
   // Intenta abrir el PDF sin clave, despues con `claveDefecto` (si se paso
-  // una, ej. "5386" para Lider), y si ninguna funciona le pregunta la clave
+  // una, ej. la de Lider), y si ninguna funciona le pregunta la clave
   // al usuario -- algunos estados de cuenta (Falabella incluido, no solo
   // Lider) vienen protegidos con clave segun como se hayan descargado.
-  function extraerLineasPdfProtegido(bytes, claveDefecto){
+  function extraerLineasPdfProtegido(bytes, claveDefecto, guardarClaveComo){
     if(typeof pdfjsLib === "undefined"){
       return Promise.reject(new Error("No se pudo cargar el lector de PDF (vendor/pdf.min.js)."));
     }
     pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
     function intentar(password){
-      var opts = {data: bytes.slice()}; // copia -- pdf.js puede transferir/vaciar el buffer al worker en cada intento
+      // isEvalSupported:false -- 01-12-2026 (revision ECC): evita la falla CVE-2024-4367 de pdf.js 3.x (un PDF
+      // armado para atacar podia ejecutar codigo)
+      var opts = {data: bytes.slice(), isEvalSupported: false}; // copia -- pdf.js puede vaciar el buffer en cada intento
       if(password) opts.password = password;
       return pdfjsLib.getDocument(opts).promise;
     }
     function pedirClaveManualYReintentar(){
       var manual = prompt("Este PDF está protegido con clave. Escríbela:");
       if(!manual) throw new Error("El PDF está protegido con clave -- no se ingresó ninguna.");
-      return intentar(manual);
+      return intentar(manual).then(function(doc){
+        if(guardarClaveComo){ try{ localStorage.setItem(guardarClaveComo, manual); }catch(e){} }
+        return doc;
+      });
     }
     // Ojo: el segundo intento (con claveDefecto) solo se arma DENTRO del
     // .catch, nunca antes -- crear esa promesa de entrada y recien
@@ -8232,9 +8238,11 @@
   }
 
   function extraerLineasPdfConClave(bytes){
-    // El PDF de Lider viene protegido con clave por defecto "5386", igual
-    // que en la app de escritorio (ver pdf_lider.py).
-    return extraerLineasPdfProtegido(bytes, "5386");
+    // El PDF de Lider viene protegido con clave. 01-12-2026 (revision ECC): la clave ya NO va escrita aqui (este
+    // repositorio es publico): se pide la primera vez y queda guardada solo en este navegador.
+    var guardada = "";
+    try{ guardada = localStorage.getItem("gf_clavePdfLider") || ""; }catch(e){}
+    return extraerLineasPdfProtegido(bytes, guardada || null, "gf_clavePdfLider");
   }
 
   // ---------------------------------------------------------------- Cargar mes: parser Falabella/CMR
@@ -10733,6 +10741,8 @@
   // leerla (y con ella entrar a los datos de la familia). Se pide una sola vez en cada equipo, en la
   // pantalla de la clave, y queda guardada solo en ese navegador (localStorage).
   var NUBE_CLAVE_KEY = "gf_nubeClave";
+  // nube retirada: la contrasena que haya quedado guardada en este navegador se borra (01-12-2026, revision ECC)
+  if(NUBE_RETIRADA){ try{ localStorage.removeItem(NUBE_CLAVE_KEY); }catch(e){} }
   function claveNubeGuardada(){
     try{ return localStorage.getItem(NUBE_CLAVE_KEY) || ""; }catch(e){ return ""; }
   }
