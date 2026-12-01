@@ -337,6 +337,20 @@
     h += "<div class=\"esp-card\"><h2>Qué hay que hacer</h2>" + (rec.length ? rec.map(function(r){
       return "<div class=\"" + (r[0] === "warn" ? "warn" : r[0] === "ok" ? "ok" : "") + "\">" + esc(r[1]) + "</div>";
     }).join("") : "<div class=\"ok\">✔ Nada pendiente.</div>") + "</div>";
+    // «Por revisar» (01-12-2026): el diario contra el mes, ya calculado por el escritorio (las decisiones, allá)
+    (ini.por_revisar || []).forEach(function(r){
+      h += "<div class=\"esp-card\"><h2>🔎 Por revisar: diario vs mes · " + MESES[r.mes] + " " + Number(r.anio) + "</h2>" +
+           "<table><thead><tr><th>Persona</th><th class=\"n\">Diario</th><th class=\"n\">Mes</th><th class=\"n\">Diferencia</th></tr></thead><tbody>" +
+           (r.personas || []).map(function(f){
+             return "<tr><td>" + esc(f[0]) + "</td><td class=\"n\">" + pesos(f[1]) + "</td><td class=\"n\">" + pesos(f[2]) +
+                    "</td><td class=\"n " + (Math.abs(f[3]) <= 2 ? "ok" : "warn") + "\">" + (Math.abs(f[3]) <= 2 ? "✔" : pesos(f[3])) + "</td></tr>";
+           }).join("") + "</tbody></table>" +
+           (r.puntos || []).map(function(p){
+             return "<div style=\"border-left:3px solid var(--warn);padding:4px 8px;margin:8px 0\"><small class=\"dim\">" +
+                    esc(p.tipo + " · " + p.tarjeta) + "</small><br><b>" + esc(p.titulo) + "</b><br>" + esc(p.que_pasa) +
+                    (p.sugerencia ? "<br><span class=\"dim\">💡 " + esc(p.sugerencia) + "</span>" : "") + "</div>";
+           }).join("") + "<p class=\"dim\">Se decide en el programa del escritorio, pestaña «Por revisar».</p></div>";
+    });
     var meses = ini.meses || [];
     if(meses.length){
       h += "<div class=\"esp-card\"><h2>Meses de " + Number(meses[0].anio) + "</h2><div class=\"esp-meses\">" + meses.map(function(m){
