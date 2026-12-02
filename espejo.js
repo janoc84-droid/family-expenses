@@ -363,7 +363,7 @@
     if(u){
       var cobros = ini.cobros || [], pend = 0, pag = 0;
       h += "<div class=\"esp-card\"><h2>Cobro de " + MESES[u[1]] + " " + Number(u[0]) + "</h2><table><thead><tr><th>Persona</th>" +
-           "<th class=\"n\">Le toca</th><th class=\"n opc\">Abonó</th><th>Estado</th></tr></thead><tbody>";
+           "<th class=\"n\">Le toca</th><th class=\"n opc\">Abonó</th><th>Estado</th><th>Enviado</th></tr></thead><tbody>";
       cobros.forEach(function(c){
         var est, cls;
         if(c.estado){                       // ya calculado por el escritorio (01-12-2026)
@@ -376,7 +376,8 @@
         else { est = "⏳ Pendiente"; cls = "warn"; pend += c.total; }
         h += "<tr data-p=\"" + esc(c.persona) + "\" style=\"cursor:pointer\"><td>" + esc(c.persona) + "</td><td class=\"n\">" +
              pesos(c.total) + "</td><td class=\"n opc dim\">" + (c.abonado ? pesos(c.abonado) : "—") + "</td><td class=\"" +
-             cls + "\">" + est + "</td></tr>";
+             cls + "\">" + est + "</td><td class=\"" + (c.enviado ? "ok" : (c.titular || Math.abs(c.total) <= 1 ? "dim" : "warn")) +
+             "\">" + (c.enviado ? esc(c.enviado) : (c.titular || Math.abs(c.total) <= 1 ? "—" : "sin enviar")) + "</td></tr>";
       });
       if(typeof ini.por_cobrar === "number"){ pend = ini.por_cobrar; pag = ini.ya_pagado; }
       h += "</tbody></table><p>Por cobrar: <b>" + pesos(pend) + "</b> · ya pagado: " + pesos(pag) +
