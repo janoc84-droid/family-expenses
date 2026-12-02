@@ -551,7 +551,7 @@
       }).join("") + "</select><select id=\"espPersonaGd\"><option value=\"\">Todas las personas</option>" +
       personasGd().map(function(p){
         return "<option" + (p === sel.personaGd ? " selected" : "") + ">" + esc(p) + "</option>";
-      }).join("") + "</select><input type=\"search\" id=\"espBuscarGd\" placeholder=\"Buscar (detalle o categoría)\" value=\"" +
+      }).join("") + "</select><input type=\"search\" id=\"espBuscarGd\" placeholder=\"Buscar (detalle, persona, tarjeta, monto, fecha…)\" value=\"" +
       esc(sel.buscarGd) + "\"></div><div id=\"espGdLista\"></div>";
     el("espCuerpo").innerHTML = h;
     el("espMesGd").addEventListener("change", function(){ sel.claveGd = this.value; listaDiarios(); });
@@ -559,9 +559,20 @@
     el("espBuscarGd").addEventListener("input", function(){ sel.buscarGd = this.value; listaDiarios(); });
     listaDiarios();
   }
+  // 01-12-2026 (usuario): el buscador relaciona TODOS los campos -- detalle, persona, tarjeta/medio, categoria, cuota,
+  // monto y fecha; varias palabras = tienen que calzar todas ("juan falabella")
+  function sinTildes(t){ return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  function calzaGd(n, terminos){
+    var montoTxt = String(Math.round(Math.abs(n.monto || 0)));
+    var f = String(n.fecha || ""), fechaTxt = f.length >= 10 ? f.slice(8, 10) + "/" + f.slice(5, 7) + "/" + f.slice(0, 4) : f;
+    var texto = sinTildes([n.detalle, n.categoria, n.medio, n.cuota ? "cuota " + n.cuota : "",
+      n.prescindible ? "prescindible" : "", (n.reparto || []).length ? "" : "sin asignar",
+      (n.reparto || []).map(function(x){ return x[0]; }).join(" "), fechaTxt, f].join(" "));
+    return terminos.every(function(t){ return texto.indexOf(t) >= 0 || montoTxt.indexOf(t.replace(/[.$]/g, "")) >= 0 && /\d/.test(t); });
+  }
   // las notas que pasan los filtros, por mes: [[clave, [nota...]]]; con persona, `monto` = SU parte
   function notasGd(){
-    var hoy = hoyClave(), buscar = sel.buscarGd.trim().toLowerCase();
+    var hoy = hoyClave(), terminos = sinTildes(sel.buscarGd).split(/\s+/).filter(Boolean);
     var claves = sel.claveGd === "todos" ? mesesGd().map(function(m){ return m[0] + "|" + m[1]; }) : [sel.claveGd];
     // en "Todos": primero de este mes hacia atras; al final, los meses que vienen (solo cuotas ya programadas)
     var esFuturo = function(k){ var p = k.split("|").map(Number); return p[0] > hoy[0] || (p[0] === hoy[0] && p[1] > hoy[1]); };
@@ -572,7 +583,7 @@
         var r = (n.reparto || []).filter(function(x){ return x[0] === sel.personaGd; })[0];
         return r ? Object.assign({}, n, {monto: r[1], pagadoPersona: r[2]}) : null;
       }).filter(function(n){
-        return n && (!buscar || (n.detalle + " " + n.categoria).toLowerCase().indexOf(buscar) >= 0);
+        return n && (!terminos.length || calzaGd(n, terminos));
       });
       return [k, notas, esFuturo(k)];
     }).filter(function(g){ return g[1].length; });
